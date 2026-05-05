@@ -15,6 +15,7 @@ type DetectionPayload struct {
 	LicensePlate string  `json:"license_plate"`
 	LaneID       int     `json:"lane_id"`
 	Speed        float64 `json:"speed"`
+	ImageBase64  string  `json:"image_base64,omitempty"`
 }
 
 func HandleAIDetection(hub *ws.Hub) fiber.Handler {
