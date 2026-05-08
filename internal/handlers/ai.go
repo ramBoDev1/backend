@@ -29,9 +29,8 @@ func HandleAIDetection(hub *ws.Hub) fiber.Handler {
 		}
 
 		// 1. Process Rule Engine
-		alert := rules.Evaluate(payload.VehicleType, payload.LaneID, payload.LicensePlate)
-		if alert != nil {
-			// Push alert to dashboard
+		alerts := rules.Evaluate(payload.CameraID, payload.VehicleType, payload.LaneID, payload.LicensePlate)
+		for _, alert := range alerts {
 			hub.BroadcastData("ALERT", alert)
 		}
 
