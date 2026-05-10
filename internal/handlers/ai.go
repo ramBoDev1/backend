@@ -52,12 +52,28 @@ func HandleAIDetection(hub *ws.Hub) fiber.Handler {
 		}
 
 		// 1. Process Rule Engine
-		rulePlate := payload.LicensePlate
-		if payload.LicensePlateNormalized != "" {
-			rulePlate = payload.LicensePlateNormalized
+		evaluation := rules.EvaluateDetection(rules.Detection{
+			EventID:                payload.EventID,
+			CameraID:               payload.CameraID,
+			TrackID:                payload.TrackID,
+			VehicleType:            payload.VehicleType,
+			LicensePlate:           payload.LicensePlate,
+			LicensePlateNormalized: payload.LicensePlateNormalized,
+			PlateConfidence:        payload.PlateConfidence,
+			VehicleConfidence:      payload.VehicleConfidence,
+			LaneID:                 payload.LaneID,
+			LaneRole:               payload.LaneRole,
+			CapturedAt:             payload.CapturedAt,
+		})
+		if evaluation.Candidate != nil {
+			log.Printf("Candidate journey: %+v\n", evaluation.Candidate)
+			hub.BroadcastData("CANDIDATE_JOURNEY", evaluation.Candidate)
 		}
-		alerts := rules.Evaluate(payload.CameraID, payload.VehicleType, payload.LaneID, payload.LaneRole, rulePlate)
-		for _, alert := range alerts {
+		if evaluation.Violation != nil {
+			log.Printf("Violation created: %+v\n", evaluation.Violation)
+			hub.BroadcastData("VIOLATION_CREATED", evaluation.Violation)
+		}
+		for _, alert := range evaluation.Alerts {
 			hub.BroadcastData("ALERT", alert)
 		}
 
