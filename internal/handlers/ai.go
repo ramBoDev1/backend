@@ -56,7 +56,7 @@ func HandleAIDetection(hub *ws.Hub) fiber.Handler {
 		if payload.LicensePlateNormalized != "" {
 			rulePlate = payload.LicensePlateNormalized
 		}
-		alerts := rules.Evaluate(payload.CameraID, payload.VehicleType, payload.LaneID, rulePlate)
+		alerts := rules.Evaluate(payload.CameraID, payload.VehicleType, payload.LaneID, payload.LaneRole, rulePlate)
 		for _, alert := range alerts {
 			hub.BroadcastData("ALERT", alert)
 		}

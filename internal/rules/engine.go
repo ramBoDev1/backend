@@ -31,20 +31,15 @@ var (
 // Evaluate checks if the current detection violates any active rules.
 // In a real system, this would query the 'rules' table from the database
 // and execute conditional logic. Here we use a prototype logic.
-func Evaluate(cameraID int, vehicleType string, laneID int, licensePlate string) []*Alert {
+func Evaluate(cameraID int, vehicleType string, laneID int, laneRole string, licensePlate string) []*Alert {
 	alerts := make([]*Alert, 0, 2)
+	normalizedVehicleType := strings.ToLower(strings.TrimSpace(vehicleType))
+	normalizedLaneRole := strings.ToLower(strings.TrimSpace(laneRole))
 
-	if laneID == 1 {
-		alerts = append(alerts, &Alert{
-			Message:      fmt.Sprintf("Alert: Vehicle detected in Lane 1 at Camera %d. Plate: %s", cameraID, licensePlate),
-			Type:         "LANE_ALERT",
-			CameraID:     cameraID,
-			LicensePlate: licensePlate,
-		})
-	}
-
-	if alert := evaluateCrossCameraPlate(cameraID, licensePlate); alert != nil {
-		alerts = append(alerts, alert)
+	if normalizedVehicleType == "truck" && normalizedLaneRole == "right_restricted" {
+		if alert := evaluateCrossCameraPlate(cameraID, licensePlate); alert != nil {
+			alerts = append(alerts, alert)
+		}
 	}
 
 	return alerts
@@ -70,7 +65,7 @@ func evaluateCrossCameraPlate(cameraID int, licensePlate string) *Alert {
 
 	return &Alert{
 		Message:          fmt.Sprintf("ทะเบียน %s ผ่านกล้อง %d หลังจากเคยผ่านกล้อง %d", licensePlate, cameraID, previous.CameraID),
-		Type:             "CROSS_CAMERA_PLATE_ALERT",
+		Type:             "TRUCK_CROSS_CAMERA_ALERT",
 		LicensePlate:     licensePlate,
 		CameraID:         cameraID,
 		PreviousCameraID: previous.CameraID,
