@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"log"
 	"strings"
 	"time"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"smarttraffic-backend/internal/rules"
+	"smarttraffic-backend/internal/storage"
 	"smarttraffic-backend/internal/ws"
 )
 
@@ -33,7 +35,7 @@ type DetectionPayload struct {
 	PlateImageBase64         string    `json:"plate_image_base64,omitempty"`
 }
 
-func HandleAIDetection(hub *ws.Hub) fiber.Handler {
+func HandleAIDetection(hub *ws.Hub, store *storage.Store) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		var payload DetectionPayload
 
@@ -49,6 +51,44 @@ func HandleAIDetection(hub *ws.Hub) fiber.Handler {
 				"error":  "Invalid detection payload",
 				"fields": validationErrors,
 			})
+		}
+
+		capturedAt, _ := time.Parse(time.RFC3339Nano, payload.CapturedAt)
+		if store != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			inserted, err := store.SaveDetection(ctx, storage.DetectionRecord{
+				EventID:                  payload.EventID,
+				CameraID:                 payload.CameraID,
+				TrackID:                  payload.TrackID,
+				VehicleType:              payload.VehicleType,
+				VehicleConfidence:        payload.VehicleConfidence,
+				LicensePlate:             payload.LicensePlate,
+				LicensePlateNormalized:   payload.LicensePlateNormalized,
+				PlateConfidence:          payload.PlateConfidence,
+				PlateDetectionConfidence: payload.PlateDetectionConfidence,
+				OCRConfidence:            payload.OCRConfidence,
+				OCRCharCount:             payload.OCRCharCount,
+				LaneID:                   payload.LaneID,
+				LaneRole:                 payload.LaneRole,
+				LaneConfidence:           payload.LaneConfidence,
+				BBox:                     payload.BBox,
+				Speed:                    payload.Speed,
+				CapturedAt:               capturedAt,
+				ImageBase64:              payload.ImageBase64,
+				PlateImageBase64:         payload.PlateImageBase64,
+			})
+			if err != nil {
+				log.Printf("Error saving detection: %v\n", err)
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+					"error": "Cannot save detection",
+				})
+			}
+			if !inserted {
+				return c.Status(fiber.StatusOK).JSON(fiber.Map{
+					"status": "duplicate",
+				})
+			}
 		}
 
 		// 1. Process Rule Engine
@@ -67,10 +107,24 @@ func HandleAIDetection(hub *ws.Hub) fiber.Handler {
 		})
 		if evaluation.Candidate != nil {
 			log.Printf("Candidate journey: %+v\n", evaluation.Candidate)
+			if store != nil {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				if err := store.SaveCandidateJourney(ctx, evaluation.Candidate); err != nil {
+					log.Printf("Error saving candidate journey: %v\n", err)
+				}
+				cancel()
+			}
 			hub.BroadcastData("CANDIDATE_JOURNEY", evaluation.Candidate)
 		}
 		if evaluation.Violation != nil {
 			log.Printf("Violation created: %+v\n", evaluation.Violation)
+			if store != nil {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				if err := store.SaveViolation(ctx, evaluation.Violation); err != nil {
+					log.Printf("Error saving violation: %v\n", err)
+				}
+				cancel()
+			}
 			hub.BroadcastData("VIOLATION_CREATED", evaluation.Violation)
 		}
 		for _, alert := range evaluation.Alerts {
@@ -80,7 +134,6 @@ func HandleAIDetection(hub *ws.Hub) fiber.Handler {
 		// 2. Push standard detection to dashboard
 		hub.BroadcastData("NEW_DETECTION", payload)
 
-		// 3. (TODO) Save to Database (TimescaleDB)
 		log.Printf("Received detection: %+v\n", payload)
 
 		return c.Status(fiber.StatusOK).JSON(fiber.Map{
